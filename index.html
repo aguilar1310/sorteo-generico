@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
-<title>Rifa de Santiago</title>
+<title>Control de Rifas</title>
 <style>
   :root {
     --purple: #2A1750;
@@ -51,7 +51,7 @@
   }
   .card h2 { margin: 0 0 12px; font-size: 17px; color: var(--purple); }
   label { display: block; font-size: 13px; font-weight: 600; color: var(--purple-light); margin-bottom: 6px; }
-  input[type=text], input[type=tel] {
+  input[type=text], input[type=tel], input[type=date], input[type=number] {
     width: 100%;
     padding: 12px 14px;
     border-radius: 12px;
@@ -61,7 +61,7 @@
     background: var(--cream);
     color: var(--purple);
   }
-  input[type=text]:focus, input[type=tel]:focus { outline: none; border-color: var(--teal); }
+  input:focus { outline: none; border-color: var(--teal); }
   .hint { font-size: 11px; color: var(--purple-light); margin: -10px 0 14px; }
 
   .stepper { display: flex; align-items: center; justify-content: center; gap: 18px; margin-bottom: 16px; }
@@ -206,15 +206,15 @@
 <meta name="theme-color" content="#2A1750">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="apple-mobile-web-app-title" content="Rifa Santiago">
+<meta name="apple-mobile-web-app-title" content="Rifas">
 <link rel="apple-touch-icon" href="icon-192.png">
 
 </head>
 <body>
 <div id="app">
   <header>
-    <h1>🎟️ Rifa de Santiago</h1>
-    <p>Control de folios — Bocina Stromberg Mega-Twin</p>
+    <h1 id="header-title">🎟️ Control de Rifas</h1>
+    <p id="header-subtitle">Configura tu rifa</p>
   </header>
 
   <main>
@@ -293,6 +293,27 @@
       </div>
     </div>
 
+    <!-- DATOS DE LA RIFA -->
+    <div class="view" id="view-rifa">
+      <div class="card">
+        <h2>Datos de la rifa</h2>
+        <label for="cfg-nombre">Nombre de la rifa</label>
+        <input type="text" id="cfg-nombre" placeholder="Ej. Rifa navideña">
+        <label for="cfg-organizador">¿Quién hace la rifa?</label>
+        <input type="text" id="cfg-organizador" placeholder="Nombre de la persona o grupo">
+        <label for="cfg-premio">¿Qué se rifa?</label>
+        <input type="text" id="cfg-premio" placeholder="Ej. Bocina portátil Bluetooth">
+        <label for="cfg-fecha">Fecha del sorteo</label>
+        <input type="date" id="cfg-fecha">
+        <label for="cfg-precio">Precio de 1 folio ($)</label>
+        <input type="number" id="cfg-precio" min="1" step="1">
+        <label for="cfg-precio-varios">Precio por folio al comprar 2 o más ($)</label>
+        <input type="number" id="cfg-precio-varios" min="1" step="1">
+        <button type="button" class="btn btn-primary" id="btn-guardar-rifa">Guardar datos</button>
+        <div class="hint" style="margin:10px 0 0;">Para empezar otra rifa: crea un respaldo, elimina los folios (pestaña Folios) y cambia estos datos. Los cambios de precio no afectan ventas ya registradas.</div>
+      </div>
+    </div>
+
     <!-- SORTEO -->
     <div class="view" id="view-sorteo">
       <div class="card">
@@ -344,6 +365,7 @@
     <button class="active" data-view="vender"><span class="ic">➕</span>Vender</button>
     <button data-view="folios"><span class="ic">📋</span>Folios</button>
     <button data-view="sorteo"><span class="ic">🎉</span>Sorteo</button>
+    <button data-view="rifa"><span class="ic">⚙️</span>Rifa</button>
   </nav>
 
   <div class="toast" id="toast"></div>
@@ -351,14 +373,17 @@
 
 <script>
 const STORAGE_KEY = "rifa-santiago-folios";
-let state = { lastFolioNumber: 0, sales: [] };
+const DEFAULT_CONFIG = { nombre: "", organizador: "", premio: "", fecha: "", precio: 60, precioVarios: 50 };
+// Datos que antes estaban fijos: se usan solo para conservar la rifa ya iniciada.
+const LEGACY_CONFIG = { nombre: "Rifa de Santiago", organizador: "Santiago", premio: "Bocina portátil Stromberg Mega-Twin Bluetooth", fecha: "2026-09-13", precio: 60, precioVarios: 50 };
+let state = { lastFolioNumber: 0, sales: [], config: { ...DEFAULT_CONFIG } };
 let qty = 1;
 let editingId = null;
 let lastWinner = null;
 
 function calcPrecio(q) {
-  if (q <= 1) return 60;
-  return 50 * q;
+  const c = state.config;
+  return q <= 1 ? c.precio : c.precioVarios * q;
 }
 function pad(n) { return String(n).padStart(3, "0"); }
 const MAX_FOLIO = 999;
@@ -397,11 +422,15 @@ async function loadState() {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) state = JSON.parse(raw);
     normalizeSales();
+    normalizeConfig();
   } catch (e) {
-    state = { lastFolioNumber: 0, sales: [] };
+    state = { lastFolioNumber: 0, sales: [], config: { ...DEFAULT_CONFIG } };
     showToast("No se pudieron cargar los datos guardados.");
   }
+  fillConfigForm();
+  applyConfig();
   render();
+  if (!isConfigured()) showView("rifa");
 }
 
 async function saveState() {
@@ -423,6 +452,48 @@ function normalizeSales() {
     }
   }
 }
+
+// --- Datos de la rifa ---
+function normalizeConfig() {
+  const base = state.config || (state.sales.length ? LEGACY_CONFIG : DEFAULT_CONFIG);
+  state.config = { ...DEFAULT_CONFIG, ...base };
+}
+
+function isConfigured() {
+  const c = state.config;
+  return !!(c.nombre && c.organizador && c.premio && c.fecha);
+}
+
+function rifaNombre() { return state.config.nombre || "Rifa"; }
+
+function fechaSorteoText() {
+  const [y, m, d] = (state.config.fecha || "").split("-").map(Number);
+  if (!y || !m || !d) return "por definir";
+  return new Date(y, m - 1, d).toLocaleDateString("es-MX", { day: "numeric", month: "long", year: "numeric" });
+}
+
+function fileSlug() {
+  return rifaNombre().normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "") || "rifa";
+}
+
+function applyConfig() {
+  const c = state.config;
+  document.title = c.nombre || "Control de Rifas";
+  document.getElementById("header-title").textContent = "🎟️ " + (c.nombre || "Control de Rifas");
+  document.getElementById("header-subtitle").textContent = isConfigured()
+    ? "Organiza: " + c.organizador + " · Premio: " + c.premio + " · Sorteo: " + fechaSorteoText()
+    : "Configura tu rifa";
+  updateQtyUI();
+}
+
+function fillConfigForm() {
+  const c = state.config;
+  for (const [id, key] of CONFIG_FIELDS) document.getElementById(id).value = c[key];
+}
+
+const CONFIG_FIELDS = [["cfg-nombre", "nombre"], ["cfg-organizador", "organizador"], ["cfg-premio", "premio"],
+  ["cfg-fecha", "fecha"], ["cfg-precio", "precio"], ["cfg-precio-varios", "precioVarios"]];
 
 function allFolios() {
   const list = [];
@@ -460,9 +531,10 @@ function folioRangeText(folios) {
 }
 
 function confirmationText(sale) {
-  return "¡Hola " + sale.comprador + "! Gracias por apoyar la Rifa de Santiago.\n" +
+  return "¡Hola " + sale.comprador + "! Gracias por participar en " + rifaNombre() + ", organizada por " + state.config.organizador + ".\n" +
+    "Premio: " + state.config.premio + "\n" +
     "Tu(s) folio(s): " + folioRangeText(sale.folios) + "\n" +
-    "El sorteo es el 13 de septiembre. Los folios participantes se publicarán antes del sorteo.\n" +
+    "Fecha del sorteo: " + fechaSorteoText() + ". Los folios participantes se publicarán antes del sorteo.\n" +
     "¡Mucha suerte!";
 }
 
@@ -479,8 +551,8 @@ function smsLink(sale) {
 
 function winnerNotifyText(winner) {
   return "Hola " + winner.comprador + ", tengo una excelente noticia: tu folio #" + winner.folio +
-    " resultó ganador de la Rifa de Santiago!\n" +
-    "El premio es la bocina portátil Stromberg Mega-Twin Bluetooth.\n" +
+    " resultó ganador de " + rifaNombre() + "!\n" +
+    "El premio es: " + state.config.premio + ".\n" +
     "Nos vamos a poner en contacto contigo para coordinar la entrega. Muchas felicidades!";
 }
 function waLinkWinner(winner) {
@@ -507,14 +579,30 @@ function showNotifyWinnerBlock(winner) {
 }
 
 // --- Navegación ---
+function showView(name) {
+  document.querySelectorAll("nav button").forEach(b => b.classList.toggle("active", b.dataset.view === name));
+  document.querySelectorAll(".view").forEach(v => v.classList.toggle("active", v.id === "view-" + name));
+  render();
+}
 document.querySelectorAll("nav button").forEach(btn => {
-  btn.addEventListener("click", () => {
-    document.querySelectorAll("nav button").forEach(b => b.classList.remove("active"));
-    btn.classList.add("active");
-    document.querySelectorAll(".view").forEach(v => v.classList.remove("active"));
-    document.getElementById("view-" + btn.dataset.view).classList.add("active");
-    render();
-  });
+  btn.addEventListener("click", () => showView(btn.dataset.view));
+});
+
+document.getElementById("btn-guardar-rifa").addEventListener("click", async () => {
+  const c = {};
+  for (const [id, key] of CONFIG_FIELDS) c[key] = document.getElementById(id).value.trim();
+  c.precio = Number(c.precio);
+  c.precioVarios = Number(c.precioVarios);
+  if (!c.nombre || !c.organizador || !c.premio || !c.fecha) { showToast("Completa todos los datos"); return; }
+  if (!(c.precio > 0) || !(c.precioVarios > 0)) { showToast("Revisa los precios"); return; }
+  const previous = state.config;
+  state.config = c;
+  if (!(await saveState())) { state.config = previous; return; }
+  // los mensajes ya generados tenían los datos anteriores
+  document.getElementById("confirm-box").style.display = "none";
+  if (lastWinner) showNotifyWinnerBlock(lastWinner);
+  applyConfig();
+  showToast("Datos de la rifa guardados ✅");
 });
 
 // --- Vender ---
@@ -546,6 +634,7 @@ document.getElementById("btn-vender").addEventListener("click", async () => {
   const telInput = document.getElementById("telefono");
   const nombre = nombreInput.value.trim();
   const telefono = telInput.value.trim();
+  if (!isConfigured()) { showToast("Primero guarda los datos de la rifa"); showView("rifa"); return; }
   if (!nombre) { showToast("Escribe el nombre del comprador"); nombreInput.focus(); return; }
 
   const disponibles = MAX_FOLIO - usedFolioSet().size;
@@ -721,9 +810,9 @@ async function onDelete(id) {
 
 function folioListText() {
   const list = allFolios().slice().sort((a, b) => a.folio.localeCompare(b.folio));
-  let text = "🎟️ Folios participantes — Rifa de Santiago\n\n";
+  let text = "🎟️ Folios participantes — " + rifaNombre() + "\nOrganiza: " + state.config.organizador + "\nPremio: " + state.config.premio + "\n\n";
   for (const f of list) text += "#" + f.folio + " — " + f.comprador + "\n";
-  text += "\nTotal de folios: " + list.length + "\nSorteo: 13 de septiembre";
+  text += "\nTotal de folios: " + list.length + "\nSorteo: " + fechaSorteoText();
   return text;
 }
 
@@ -741,7 +830,7 @@ document.getElementById("btn-csv").addEventListener("click", () => {
   const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
-  a.href = url; a.download = "folios_rifa_santiago.csv";
+  a.href = url; a.download = "folios_" + fileSlug() + ".csv";
   document.body.appendChild(a); a.click(); document.body.removeChild(a);
   URL.revokeObjectURL(url);
   showToast("Descargando CSV...");
@@ -762,7 +851,7 @@ function backupState() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = "respaldo_rifa_santiago_" +
+    a.download = "respaldo_" + fileSlug() + "_" +
       new Date().toISOString().slice(0,10) + ".json";
     document.body.appendChild(a);
     a.click();
@@ -806,12 +895,18 @@ function restoreStateFromFile(file) {
 
       state = {
         lastFolioNumber: Number(imported.lastFolioNumber) || 0,
-        sales: imported.sales
+        sales: imported.sales,
+        // respaldos antiguos no traen datos de rifa: eran de la rifa original
+        config: imported.config || { ...LEGACY_CONFIG }
       };
+      normalizeSales();
+      normalizeConfig();
       const saved = await saveState();
       if (!saved) return;
       editingId = null;
       resetDrawUI();
+      fillConfigForm();
+      applyConfig();
       render();
       showToast("Respaldo restaurado ✅");
     } catch (e) {
@@ -866,7 +961,7 @@ document.getElementById("btn-clear-all").addEventListener("click", async () => {
   const ok2 = confirm("Última confirmación: se borrará todo. ¿Seguro que quieres continuar?");
   if (!ok2) return;
 
-  state = { lastFolioNumber: 0, sales: [] };
+  state = { lastFolioNumber: 0, sales: [], config: state.config };
   const saved = await saveState();
   if (!saved) return;
 
@@ -1116,7 +1211,7 @@ document.getElementById("btn-sortear").addEventListener("click", runDraw);
 document.getElementById("btn-copiar-ganador").addEventListener("click", async () => {
   if (!lastWinner) return;
   const text = "🎉 ¡Tenemos ganador! 🎉\nFolio #" + lastWinner.folio + " — " + lastWinner.comprador +
-    "\n\nGracias a todos por participar en la Rifa de Santiago 🎟️";
+    "\n\nPremio: " + state.config.premio + "\nGracias a todos por participar en " + rifaNombre() + " 🎟️";
   try { await navigator.clipboard.writeText(text); showToast("Resultado copiado ✅"); }
   catch (e) { showToast("No se pudo copiar automáticamente"); }
 });
