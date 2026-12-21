@@ -1,7 +1,7 @@
 {
-  "name": "Rifa de Santiago",
-  "short_name": "Rifa Santiago",
-  "description": "Control de ventas, folios y sorteo de la Rifa de Santiago.",
+  "name": "Control de Rifas",
+  "short_name": "Rifas",
+  "description": "Control de ventas, folios y sorteo de rifas.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

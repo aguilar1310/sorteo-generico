@@ -1,4 +1,6 @@
-# Rifa de Santiago — PWA
+# Control de Rifas — PWA
+
+En la pestaña "Rifa" se capturan nombre, organizador, premio, fecha y precios.
 
 Archivos:
 - index.html — aplicación

@@ -1,4 +1,4 @@
-const CACHE_NAME = "rifa-santiago-v7";
+const CACHE_NAME = "control-rifas-v8";
 const APP_SHELL = [
   "./",
   "./index.html",
